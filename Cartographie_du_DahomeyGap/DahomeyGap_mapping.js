@@ -1,4 +1,5 @@
-//////// Appel de la zone d'étude à partir d'une collection globale (USDOS). Pour ce example, il s'agit du Bénin
+//////// Appel de la zone d'étude à partir d'une collection globale (USDOS). 
+//////// Calling the study area from a global collection (USDOS).
 
 var countryBorder = ee.FeatureCollection('USDOS/LSIB_SIMPLE/2017').filter(ee.Filter.eq('wld_rgn', 'Africa'));
 print('CountryBorder', countryBorder);
@@ -6,19 +7,24 @@ print('CountryBorder', countryBorder);
 var africaCountryList = countryBorder.aggregate_array('country_na');
 
 /////// Pour voir la liste des pays à retenir
+/////// To see the list of countries to keep
 print(africaCountryList, 'Nom des pays africains');
 
 var dahomeyGapCountry = countryBorder.filter(ee.Filter.inList('country_na', ["Cote d'Ivoire", 'Ghana', 
                                                                       'Togo', 'Benin', 'Nigeria' ]));
 
 ///////// Préparation des imageCollection à utiliser
+///////// Preparing the imageCollections to use
 
 ///////// Données de pluie
+///////// Rainfall data
 var yearList = ee.List.sequence(2000, 2021);
 
 //// La première étape est de convertir les collections mensuelles en collection annuelle ///////
+//// The first step is to convert the monthly collections into an annual collection ///////
 
 //// D'abord la collection des données de précipitations
+//// First, the precipitation data collection
   
   var rainCol = ee.ImageCollection("NASA/GPM_L3/IMERG_MONTHLY_V06").select('precipitation')
                          .map(function(img){
@@ -39,6 +45,7 @@ var yearList = ee.List.sequence(2000, 2021);
  print('Annual Rain Col', annualRainCol);
 
 //// Ensuite la collection des données de végétation
+//// Next, the vegetation data collection
 
   var vegetationCol = ee.ImageCollection('MODIS/006/MOD13A2').select('NDVI').map(function(img){
     var date = img.date();
@@ -59,19 +66,23 @@ var yearList = ee.List.sequence(2000, 2021);
   var ndviMeanImg = annualNdviCol.mean().clip(dahomeyGapCountry);
   
   /////// FONCTION DE CLASSIFICATION PAR QUANTILES ---
+  /////// QUANTILE CLASSIFICATION FUNCTION ---
   function percentileClass (imgInput, bandName, legendName) {
     var percentileLimites = [0, 20, 40, 60, 80, 100];
 
   // Calcul des percentiles sur la zone d'intérêt de l'image
+  // Computing percentiles over the area of interest of the image
   var percentiles = imgInput.reduceRegion({
     reducer: ee.Reducer.percentile(percentileLimites),
     geometry: dahomeyGapCountry,
     scale: 500, // Ajuste selon la résolution spatiale des données (en mètres)
+              // Adjust according to the spatial resolution of the data (in meters)
     maxPixels: 1e13
   });
  print('Percentiles results', percentiles);
  
   // Récupération des valeurs de seuil
+  // Retrieving threshold values
   var pDict = percentiles.getInfo();
   var p0 = Number(pDict[bandName + '_p0']).toFixed(2);
   var p20 = Number(pDict[bandName + '_p20']).toFixed(2);
@@ -81,6 +92,7 @@ var yearList = ee.List.sequence(2000, 2021);
   var p100 = Number(pDict[bandName + '_p100']).toFixed(2);
   
   // Application des conditions pour créer 5 classes (1 à 5)
+  // Applying conditions to create 5 classes (1 to 5)
   var classified = imgInput.where(imgInput.lte(Number(p20)), 1)
                            .where(imgInput.gt(Number(p20)).and(imgInput.lte(Number(p40))), 2)
                            .where(imgInput.gt(Number(p40)).and(imgInput.lte(Number(p60))), 3)
@@ -90,8 +102,10 @@ var yearList = ee.List.sequence(2000, 2021);
   ////////////////////////////////////////
   
   //// Fonction pour créer la légende à 5 classes
+  //// Function to create the 5-class legend
   
   // 1. Titre de la légende
+  // 1. Legend title
   var nomLegendPanel = ui.Panel({
     widgets: [ui.Label({
         value: legendName,
@@ -104,7 +118,9 @@ var yearList = ee.List.sequence(2000, 2021);
   });
   
   // 2. Miniature verticale (5 blocs de couleurs)
+  // 2. Vertical thumbnail (5 color blocks)
   // Utilisation de 'latitude' de 0 à 1 pour la verticalité
+  // Using 'latitude' from 0 to 1 for verticality
   var paletteToUse;
   if (bandName == 'NDVI'){
     paletteToUse = ndviPalette;
@@ -116,6 +132,7 @@ var yearList = ee.List.sequence(2000, 2021);
     params: {
       bbox: [0, 0, 0.1, 1],
       dimensions: '20x100', // 20px de large sur 100px de haut
+                           // 20px wide by 100px high
       min: 0,
       max: 4,
       palette: paletteToUse
@@ -126,7 +143,9 @@ var yearList = ee.List.sequence(2000, 2021);
   });
 
   // 3. Création des 5 étiquettes de classes
+  // 3. Creating the 5 class labels
   // Attention : en 'latitude', 0 est en bas et 1 est en haut.
+  // Note: in 'latitude', 0 is at the bottom and 1 is at the top.
   var labelsWidgets = [];
   var classLabels = [p0 + ' - ' + p20,
                      p20 + ' - ' + p40,
@@ -155,12 +174,14 @@ var yearList = ee.List.sequence(2000, 2021);
   });
 
   // 4. Panneau combinant la barre de couleur ET les étiquettes côte à côte
+  // 4. Panel combining the color bar AND the labels side by side
   var colorAndLabelsPanel = ui.Panel({
     widgets: [legendThumbnail, legendLabelsPanel],
     layout: ui.Panel.Layout.flow('horizontal')
   });
 
   // 5. Assemblage final dans un panneau principal
+  // 5. Final assembly in a main panel
   var panelForLegend = ui.Panel({
     style: {
       position: 'bottom-left',
