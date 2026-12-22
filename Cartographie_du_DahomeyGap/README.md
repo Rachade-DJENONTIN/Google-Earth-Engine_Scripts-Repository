@@ -10,7 +10,7 @@ Script Google Earth Engine (JavaScript) pour agréger annuellement les précipit
 
 Appel de la zone d'étude à partir d'une collection globale (USDOS). Calling the study area from a global collection (USDOS).
 
-``` js
+```js
 var countryBorder = ee.FeatureCollection('USDOS/LSIB_SIMPLE/2017').filter(ee.Filter.eq('wld_rgn', 'Africa'));
 print('CountryBorder', countryBorder);
 
@@ -20,9 +20,11 @@ var africaCountryList = countryBorder.aggregate_array('country_na');
 /////// To see the list of countries to keep
 
 print(africaCountryList, 'Nom des pays africains');
+```
 
 ![Liste des pays](images/Capture_listes_des_pays.png)
 
+```js
 var dahomeyGapCountry = countryBorder.filter(ee.Filter.inList('country_na', ["Cote d'Ivoire", 'Ghana', 
 ```                                                                      'Togo', 'Benin', 'Nigeria' ]));
 
@@ -109,9 +111,11 @@ QUANTILE CLASSIFICATION FUNCTION AND FOR LEGEND DISPLAYING
     maxPixels: 1e13
   });
  print('Percentiles results', percentiles);
- 
+```
+
  ![](images/Affichage_percentiles.png)
  
+ ```js
   // Récupération des valeurs de seuil
   // Retrieving threshold values
   var pDict = percentiles.getInfo();
