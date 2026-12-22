@@ -1,10 +1,11 @@
-Dahomey Gap Rainfall & NDVI Quantile Classification (2000–2021)
+Dahomey Gap Rainfall & NDVI Quantile Classification
 
 Script Google Earth Engine (JavaScript) pour agréger annuellement les précipitations IMERG et le NDVI MODIS sur le Dahomey Gap (Côte d'Ivoire, Ghana, Togo, Bénin, Nigeria), classifier en 5 classes par quantiles avec légende intégrée
 
 ## Exécution
 
 1.  Copier `script.js` dans l'éditeur Google Earth Engine.
+
 2.  Vérifier les collections et lancer **Run**.
 
 Appel de la zone d'étude à partir d'une collection globale (USDOS). Calling the study area from a global collection (USDOS).
@@ -20,25 +21,31 @@ var africaCountryList = countryBorder.aggregate_array('country_na');
 
 print(africaCountryList, 'Nom des pays africains');
 
-
+![Liste des pays](images/Capture_listes_des_pays.png)
 
 var dahomeyGapCountry = countryBorder.filter(ee.Filter.inList('country_na', ["Cote d'Ivoire", 'Ghana', 
 ```                                                                      'Togo', 'Benin', 'Nigeria' ]));
 
+
 Préparation des imageCollection à utiliser
+
 Preparing the imageCollections to use
 
  Données de pluie
+ 
  Rainfall data
 
 ```js
 var yearList = ee.List.sequence(2000, 2021);
 ```
 
-La première étape est de convertir les collections mensuelles en collection annuelle 
+La première étape est de convertir les collections mensuelles en collection annuelle
+
 The first step is to convert the monthly collections into an annual collection
 
-D'abord la collection des données de précipitations First, the precipitation data collection
+D'abord la collection des données de précipitations
+
+First, the precipitation data collection
 
 ``` js
   var rainCol = ee.ImageCollection("NASA/GPM_L3/IMERG_MONTHLY_V06").select('precipitation')
@@ -60,7 +67,9 @@ D'abord la collection des données de précipitations First, the precipitation d
  print('Annual Rain Col', annualRainCol);
 ```
 
-Ensuite la collection des données de végétation Next, the vegetation data collection
+Ensuite la collection des données de végétation 
+
+Next, the vegetation data collection
 
 ``` js
   var vegetationCol = ee.ImageCollection('MODIS/006/MOD13A2').select('NDVI').map(function(img){
@@ -82,7 +91,9 @@ Ensuite la collection des données de végétation Next, the vegetation data col
   var ndviMeanImg = annualNdviCol.mean().clip(dahomeyGapCountry);
 ```
 
-FONCTION DE CLASSIFICATION PAR QUANTILES ET D'AFFICHAGE DE LA LEGENDE QUANTILE CLASSIFICATION FUNCTION AND FOR LEGEND DISPLAYING
+FONCTION DE CLASSIFICATION PAR QUANTILES ET D'AFFICHAGE DE LA LEGENDE 
+
+QUANTILE CLASSIFICATION FUNCTION AND FOR LEGEND DISPLAYING
 
 ``` js
   function percentileClass (imgInput, bandName, legendName) {
@@ -98,6 +109,8 @@ FONCTION DE CLASSIFICATION PAR QUANTILES ET D'AFFICHAGE DE LA LEGENDE QUANTILE C
     maxPixels: 1e13
   });
  print('Percentiles results', percentiles);
+ 
+ ![](images/Affichage_percentiles.png)
  
   // Récupération des valeurs de seuil
   // Retrieving threshold values
@@ -219,14 +232,18 @@ FONCTION DE CLASSIFICATION PAR QUANTILES ET D'AFFICHAGE DE LA LEGENDE QUANTILE C
 }
 ```
 
-DECLARATION DES PALETTES PALETTES DECLARATION
+DECLARATION DES PALETTES
+
+PALETTES DECLARATION
 
 ``` js
 var ndviPalette = ['#D7191C', '#FDAE61', '#FFFFBF', '#A6D96A', '#1A9641'];
 var rainPalette =  ['#D7191C', '#F4A582', '#F7F7F7', '#92C5DE', '#0571B0'];
 ```
 
-EXECUTION DES FONCTIONS POUR OBTENIR LES RASTERS DE PLUIE ET DE VEGETATION FUNCTION EXECUTION TO GET RAIN AND VEGETATION RASTER
+EXECUTION DES FONCTIONS POUR OBTENIR LES RASTERS DE PLUIE ET DE VEGETATION 
+
+FUNCTION EXECUTION TO GET RAIN AND VEGETATION RASTER
 
 ``` js
 var finalRainImg = percentileClass(rainMeanImg, 'precipitation', 'Precipitation (mm)');
@@ -237,6 +254,8 @@ var finalNdviImg = percentileClass(ndviMeanImg, 'NDVI', 'Vegetation (NDVI)');
 
 AFFICHAGE DES RASTERS DANS L'INTERFACE GRAPHIQUE
 
+DISPLAYING RASTERS IN THE GRAPHICAL INTERFACE
+
 ``` js
 Map.centerObject(dahomeyGapCountry);
 
@@ -246,3 +265,9 @@ Map.addLayer(finalRainImg, {min:1, max:5, palette: rainPalette}, 'Dahomey Gap Pr
 
 Map.addLayer(finalNdviImg, {min:1, max:5, palette: ndviPalette}, 'Dahomey Gap Vegetation');
 ```
+
+![Frontières](images/Countries_displayed.png) 
+
+![NDVI](images/NDVI_displayed.png) 
+
+![Précipitations](images/Precipitation_displayed.png)
