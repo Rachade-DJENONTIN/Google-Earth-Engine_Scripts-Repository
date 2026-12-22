@@ -1,0 +1,195 @@
+//////// Appel de la zone d'étude à partir d'une collection globale (USDOS). Pour ce example, il s'agit du Bénin
+
+var countryBorder = ee.FeatureCollection('USDOS/LSIB_SIMPLE/2017').filter(ee.Filter.eq('wld_rgn', 'Africa'));
+print('CountryBorder', countryBorder);
+
+var africaCountryList = countryBorder.aggregate_array('country_na');
+
+/////// Pour voir la liste des pays à retenir
+print(africaCountryList, 'Nom des pays africains');
+
+var dahomeyGapCountry = countryBorder.filter(ee.Filter.inList('country_na', ["Cote d'Ivoire", 'Ghana', 
+                                                                      'Togo', 'Benin', 'Nigeria' ]));
+
+///////// Préparation des imageCollection à utiliser
+
+///////// Données de pluie
+var yearList = ee.List.sequence(2000, 2021);
+
+//// La première étape est de convertir les collections mensuelles en collection annuelle ///////
+
+//// D'abord la collection des données de précipitations
+  
+  var rainCol = ee.ImageCollection("NASA/GPM_L3/IMERG_MONTHLY_V06").select('precipitation')
+                         .map(function(img){
+                           var start = img.date();
+                           var end = start.advance(1, 'month');
+                           var hoursInMonth = end.difference(start, 'hours');
+                           var yearNum = ee.Number(start.get('year'));
+                           return img.multiply(hoursInMonth).copyProperties(img)
+                                     .set('year', yearNum);
+                        });
+ print(rainCol, 'Image Collection de pluie');
+
+  var annualRainCol = ee.ImageCollection.fromImages(yearList.map(function(y){
+    var imgsYear = rainCol.filter(ee.Filter.eq('year', y));
+    var sumOfImgsYear = imgsYear.sum().clip(dahomeyGapCountry);
+  return sumOfImgsYear.set('year', y);
+ }));
+ print('Annual Rain Col', annualRainCol);
+
+//// Ensuite la collection des données de végétation
+
+  var vegetationCol = ee.ImageCollection('MODIS/006/MOD13A2').select('NDVI').map(function(img){
+    var date = img.date();
+    var yearNum = ee.Number(date.get('year'));
+  return img.copyProperties(img).set('year', yearNum);
+ });
+
+  var annualNdviCol = ee.ImageCollection.fromImages(yearList.map(function(y){
+    var imgsYear = vegetationCol.filter(ee.Filter.eq('year', y));
+    var meanOfImgsYear = imgsYear.mean()
+                              .clip(dahomeyGapCountry)
+                              .divide(10000);
+  return meanOfImgsYear.set('year', y);
+ }));
+
+
+  var rainMeanImg = annualRainCol.mean().clip(dahomeyGapCountry);
+  var ndviMeanImg = annualNdviCol.mean().clip(dahomeyGapCountry);
+  
+  /////// FONCTION DE CLASSIFICATION PAR QUANTILES ---
+  function percentileClass (imgInput, bandName, legendName) {
+    var percentileLimites = [0, 20, 40, 60, 80, 100];
+
+  // Calcul des percentiles sur la zone d'intérêt de l'image
+  var percentiles = imgInput.reduceRegion({
+    reducer: ee.Reducer.percentile(percentileLimites),
+    geometry: dahomeyGapCountry,
+    scale: 500, // Ajuste selon la résolution spatiale des données (en mètres)
+    maxPixels: 1e13
+  });
+ print('Percentiles results', percentiles);
+ 
+  // Récupération des valeurs de seuil
+  var pDict = percentiles.getInfo();
+  var p0 = Number(pDict[bandName + '_p0']).toFixed(2);
+  var p20 = Number(pDict[bandName + '_p20']).toFixed(2);
+  var p40 = Number(pDict[bandName + '_p40']).toFixed(2);
+  var p60 = Number(pDict[bandName + '_p60']).toFixed(2);
+  var p80 = Number(pDict[bandName + '_p80']).toFixed(2);
+  var p100 = Number(pDict[bandName + '_p100']).toFixed(2);
+  
+  // Application des conditions pour créer 5 classes (1 à 5)
+  var classified = imgInput.where(imgInput.lte(Number(p20)), 1)
+                           .where(imgInput.gt(Number(p20)).and(imgInput.lte(Number(p40))), 2)
+                           .where(imgInput.gt(Number(p40)).and(imgInput.lte(Number(p60))), 3)
+                           .where(imgInput.gt(Number(p60)).and(imgInput.lte(Number(p80))), 4)
+                           .where(imgInput.gt(Number(p80)), 5);
+  
+  ////////////////////////////////////////
+  
+  //// Fonction pour créer la légende à 5 classes
+  
+  // 1. Titre de la légende
+  var nomLegendPanel = ui.Panel({
+    widgets: [ui.Label({
+        value: legendName,
+        style: {
+          fontWeight: 'bold',
+          fontSize: '12px',
+          margin: '0px 0px 8px 0px'}
+      })
+    ]
+  });
+  
+  // 2. Miniature verticale (5 blocs de couleurs)
+  // Utilisation de 'latitude' de 0 à 1 pour la verticalité
+  var paletteToUse;
+  if (bandName == 'NDVI'){
+    paletteToUse = ndviPalette;
+    } else if (bandName == 'precipitation'){
+      paletteToUse = rainPalette;
+      }
+  var legendThumbnail = ui.Thumbnail({
+    image: ee.Image.pixelLonLat().select('latitude').multiply(5).floor(),
+    params: {
+      bbox: [0, 0, 0.1, 1],
+      dimensions: '20x100', // 20px de large sur 100px de haut
+      min: 0,
+      max: 4,
+      palette: paletteToUse
+    },
+    style: {
+      margin: '0px 8px 0px 0px'
+    }
+  });
+
+  // 3. Création des 5 étiquettes de classes
+  // Attention : en 'latitude', 0 est en bas et 1 est en haut.
+  var labelsWidgets = [];
+  var classLabels = [p0 + ' - ' + p20,
+                     p20 + ' - ' + p40,
+                     p40 + ' - ' + p60, 
+                     p60 + ' - ' + p80, 
+                     p80 + ' - ' + p100];
+
+  classLabels.forEach(function(labelName) {
+    labelsWidgets.push(
+      ui.Label({
+        value: labelName,
+        style: {
+          margin: '2px 0px',
+          fontSize: '11px',
+          stretch: 'vertical',
+          textAlign: 'left'
+        }
+      })
+    );
+  });
+
+  var legendLabelsPanel = ui.Panel({
+    widgets: labelsWidgets,
+    layout: ui.Panel.Layout.flow('vertical'),
+    style: {height: '100px'}
+  });
+
+  // 4. Panneau combinant la barre de couleur ET les étiquettes côte à côte
+  var colorAndLabelsPanel = ui.Panel({
+    widgets: [legendThumbnail, legendLabelsPanel],
+    layout: ui.Panel.Layout.flow('horizontal')
+  });
+
+  // 5. Assemblage final dans un panneau principal
+  var panelForLegend = ui.Panel({
+    style: {
+      position: 'bottom-left',
+      padding: '8px'
+    }
+  });
+
+  panelForLegend.clear();
+  Map.remove(panelForLegend);
+  Map.add(panelForLegend);
+  panelForLegend.insert(0, nomLegendPanel);
+  panelForLegend.insert(1, colorAndLabelsPanel);
+  
+  
+  return classified.rename('bandName');
+}
+
+var ndviPalette = ['#D7191C', '#FDAE61', '#FFFFBF', '#A6D96A', '#1A9641'];
+var rainPalette =  ['#D7191C', '#F4A582', '#F7F7F7', '#92C5DE', '#0571B0'];
+
+var finalRainImg = percentileClass(rainMeanImg, 'precipitation', 'Precipitation (mm)');
+var finalNdviImg = percentileClass(ndviMeanImg, 'NDVI', 'Vegetation (NDVI)');
+
+/////////////////////////////////////////
+
+Map.centerObject(dahomeyGapCountry);
+
+Map.addLayer(dahomeyGapCountry, {color: 'blue', fillColor: '00000000', width: 2}, 'Country Border');
+
+Map.addLayer(finalRainImg, {min:1, max:5, palette: rainPalette}, 'Dahomey Gap Precipitation');
+
+Map.addLayer(finalNdviImg, {min:1, max:5, palette: ndviPalette}, 'Dahomey Gap Vegetation');
